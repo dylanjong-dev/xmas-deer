@@ -220,7 +220,13 @@ pname.addEventListener('input',nameHint);nameHint();
 
 /* field */
 const FACES=[1,2,3,4,5,6,7].map(i=>`faces/${i}.jpg`);
-[...FACES,'faces/santa.jpg','faces/boss.jpg'].forEach(s=>{const i=new Image();i.src=s});
+/* load every photo before play, and only ever pop a head whose photo is ready */
+const IMG_OK=new Set();
+const imgReady=Promise.all([...FACES,'faces/santa.jpg','faces/boss.jpg'].map(src=>new Promise(done=>{
+  const i=new Image();
+  i.onload=()=>{(i.decode?i.decode():Promise.resolve()).catch(()=>{}).then(()=>{IMG_OK.add(src);done()})};
+  i.onerror=done;i.src=src;
+})));
 const field=$('#field'),N=9,holes=[];
 for(let i=0;i<N;i++){
   const h=document.createElement('div');h.className='hole';h.dataset.i=i;
@@ -243,12 +249,13 @@ function popOne(){
   if(!running)return false;
   const sp=speed(),free=holes.filter(o=>!o.up);
   if(holes.length-free.length>=sp.max||!free.length)return false;
+  const ready=FACES.filter(f=>IMG_OK.has(f));if(!ready.length)return false;
   const o=pick(free),r=Math.random(),bossUp=holes.some(x=>x.up&&x.kind==='boss');
-  o.kind=(!bossUp&&r<sp.boss)?'boss':(r<sp.boss+sp.santa)?'santa':'deer';
+  o.kind=(!bossUp&&r<sp.boss&&IMG_OK.has('faces/boss.jpg'))?'boss':(r<sp.boss+sp.santa&&IMG_OK.has('faces/santa.jpg'))?'santa':'deer';
   if(o.kind==='boss')warnOnce('boss','老板出现了！千万别碰他');
   o.d.classList.toggle('is-santa',o.kind==='santa');o.d.classList.toggle('is-boss',o.kind==='boss');
   o.d.setAttribute('aria-label',o.kind==='deer'?'麋鹿':o.kind==='santa'?'圣诞老人，别打':'老板，千万别碰');
-  o.d.querySelector('.face').style.backgroundImage=`url("${o.kind==='santa'?'faces/santa.jpg':o.kind==='boss'?'faces/boss.jpg':pick(FACES)}")`;
+  o.d.querySelector('.face').style.backgroundImage=`url("${o.kind==='santa'?'faces/santa.jpg':o.kind==='boss'?'faces/boss.jpg':pick(ready)}")`;
   o.up=true;o.d.classList.remove('hit');o.d.classList.add('up');
   /* the stay time starts once the head has fully risen */
   o.timer=setTimeout(()=>{if(o.up){hide(o);if(o.kind==='deer')addMiss()}},RISE+(o.kind==='boss'?sp.stay*1.2:sp.stay));
@@ -315,7 +322,17 @@ function start(name){
   showCombo(false);phase();renderBoard();
   $('#cover').hidden=true;$('#result').hidden=true;$('#intro').hidden=false;beep(660);setTimeout(()=>beep(880),100);spawnT=setTimeout(spawn,500);
 }
-$('#nameform').addEventListener('submit',e=>{e.preventDefault();const n=pname.value.trim();if(!n){toast('先输入名字才能上排行榜');pname.focus();return}start(n)});
+$('#nameform').addEventListener('submit',async e=>{
+  e.preventDefault();const n=pname.value.trim();if(!n){toast('先输入名字才能上排行榜');pname.focus();return}
+  const btn=e.target.querySelector('button[type=submit]');
+  if(IMG_OK.size<FACES.length+2){
+    btn.disabled=true;btn.textContent='照片载入中…';
+    await Promise.race([imgReady,new Promise(r=>setTimeout(r,8000))]);
+    btn.disabled=false;btn.textContent='开始摸鱼';
+    if(!FACES.some(f=>IMG_OK.has(f))){toast('照片载入不了，请检查网络再试');return}
+  }
+  start(n);
+});
 const yay=['啪！','中！','+1','痛！','好手速'];
 /* tapping anywhere in a hole counts as hitting what is up in it */
 field.addEventListener('pointerdown',e=>{
