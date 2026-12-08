@@ -28,9 +28,12 @@ h1{font-size:clamp(34px,9vw,50px);line-height:1.05;margin:0}
 .bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:20px 0 10px}
 .stat{color:var(--mute);font-size:15px}.stat b{color:var(--gold);font-size:24px;font-variant-numeric:tabular-nums}
 .who{color:var(--ink);font-weight:700;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom}
-.lives{display:flex;gap:6px;align-items:center}
-.lives i{width:20px;height:20px;border-radius:50%;background:var(--red);box-shadow:0 0 10px rgba(215,38,61,.8)}
-.lives i.gone{background:#33524a;box-shadow:none}
+.stat b.low{color:var(--red)}
+.hp{position:relative;height:22px;border-radius:999px;background:var(--deep);border:1px solid var(--line);overflow:hidden;margin:0 0 10px}
+.hp i{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(90deg,#3ccf7a,#9be15d);transition:width .2s}
+.hp.low i{background:linear-gradient(90deg,#d7263d,#ff6b7d)}
+.hp span{position:relative;display:block;text-align:center;font-size:13px;font-weight:700;line-height:20px;color:#fff;text-shadow:0 1px 2px #000}
+.hp.hurt{animation:sh .35s}
 .field{position:relative;background:linear-gradient(#174a3a,#0f3a2d);border-radius:24px;padding:clamp(40px,9vw,52px) clamp(12px,3vw,20px) clamp(12px,3vw,20px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,3vw,18px);touch-action:manipulation}
 .field.shake{animation:sh .35s}
 @keyframes sh{25%{transform:translateX(-7px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
@@ -104,9 +107,11 @@ textarea{width:100%;min-height:80px;font:16px "Noto Sans SC",sans-serif;padding:
 
   <div class="bar">
     <span class="stat">分数 <b id="score">0</b></span>
-    <span class="lives" aria-label="剩余机会"><span class="stat">Miss</span><i></i><i></i><i></i></span>
+    <span class="stat">时间 <b id="time">60</b> 秒</span>
     <span class="stat">玩家 <span class="who" id="who">-</span></span>
   </div>
+
+  <div class="hp" id="hpbar" role="meter" aria-label="血条" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="hpfill"></i><span id="hptext">血条 100%</span></div>
 
   <div class="field" id="field">
     <div class="combo" id="combo" aria-live="off"></div>
@@ -116,10 +121,11 @@ textarea{width:100%;min-height:80px;font:16px "Noto Sans SC",sans-serif;padding:
       <div id="intro">
         <p class="disp">打鹿，不要放走鹿</p>
         <ol class="rules">
-          <li>麋鹿冒出来就拍，放走 3 只就输</li>
+          <li>每局 60 秒，比谁分数高</li>
+          <li>放走一只扣 10% 血，打中一只回 2% 血，血条归零就提早结束</li>
           <li>每拍一只都会快一点，连续拍中有连击</li>
-          <li>打中 10 只后「圣诞老人」<span class="santapic" role="img" aria-label="圣诞老人的照片"></span>会出现，打到他扣 3 分，还会扣一条命</li>
-          <li>打中 25 只后老板<span class="bosspic" role="img" aria-label="老板的照片"></span>偶尔会出现，碰到他就爆炸，分数清零、游戏直接结束</li>
+          <li>打中 10 只后「圣诞老人」<span class="santapic" role="img" aria-label="圣诞老人的照片"></span>会出现，打到他扣 2 秒、扣 15% 血</li>
+          <li>打中 25 只后老板<span class="bosspic" role="img" aria-label="老板的照片"></span>偶尔会出现，碰到他会爆炸，扣 50% 血</li>
         </ol>
         <form id="nameform" autocomplete="off">
           <label for="pname" class="stat">输入名字上排行榜（同名 = 同一个人）</label>
@@ -218,19 +224,19 @@ const FACES=[1,2,3,4,5,6,7].map(i=>`faces/${i}.jpg`);
 [...FACES,'faces/santa.jpg','faces/boss.jpg'].forEach(s=>{const i=new Image();i.src=s});
 const field=$('#field'),N=9,holes=[];
 for(let i=0;i<N;i++){
-  const h=document.createElement('div');h.className='hole';
+  const h=document.createElement('div');h.className='hole';h.dataset.i=i;
   const d=document.createElement('div');d.className='deer';d.dataset.i=i;d.setAttribute('role','button');d.setAttribute('aria-label','麋鹿');
   d.innerHTML='<div class="face"></div>';
   h.append(d);field.append(h);holes.push({h,d,up:false,kind:'deer',timer:0});
 }
 
-/* game */
+/* game: 60-second round with a health bar */
 const SANTA_FROM=10,DOUBLE_FROM=15,BOSS_FROM=25;
-let score=0,hits=0,miss=0,combo=0,bestCombo=0,running=false,spawnT=0,extraT=0,warned={};
-const lives=[...document.querySelectorAll('.lives i')];
-/* every reindeer hit speeds the game up a little */
-const speed=()=>({stay:Math.max(380,1150-hits*20),gap:Math.max(300,900-hits*16),max:hits<DOUBLE_FROM?1:hits<35?2:3,
-  santa:hits<SANTA_FROM?0:Math.min(.32,.18+(hits-SANTA_FROM)*.005),boss:hits<BOSS_FROM?0:.035});
+const GAME_MS=60000,HP_MISS=10,HP_SANTA=15,HP_BOSS=50,HP_HIT=2,SANTA_MS=2000,RISE=140;
+let score=0,hits=0,combo=0,bestCombo=0,hp=100,endAt=0,running=false,spawnT=0,extraT=0,clockT=0,warned={};
+/* every reindeer hit speeds the game up a little, easing toward a floor instead of dropping off a cliff */
+const speed=()=>{const k=Math.pow(.97,hits);return{stay:Math.round(450+700*k),gap:Math.round(320+580*k),max:hits<DOUBLE_FROM?1:hits<35?2:3,
+  santa:hits<SANTA_FROM?0:Math.min(.3,.18+(hits-SANTA_FROM)*.004),boss:hits<BOSS_FROM?0:.035}};
 function warnOnce(k,t){if(!warned[k]){warned[k]=1;toast(t)}}
 function phase(){$('#phase').textContent=hits>=BOSS_FROM?'最终章：小心老板':hits>=DOUBLE_FROM?'第三关：双鹿':hits>=SANTA_FROM?'第二关：圣诞老人':'第一关'}
 function hide(o){o.up=false;o.d.classList.remove('up','hit');clearTimeout(o.timer)}
@@ -245,7 +251,8 @@ function popOne(){
   o.d.setAttribute('aria-label',o.kind==='deer'?'麋鹿':o.kind==='santa'?'圣诞老人，别打':'老板，千万别碰');
   o.d.querySelector('.face').style.backgroundImage=`url("${o.kind==='santa'?'faces/santa.jpg':o.kind==='boss'?'faces/boss.jpg':pick(FACES)}")`;
   o.up=true;o.d.classList.remove('hit');o.d.classList.add('up');
-  o.timer=setTimeout(()=>{if(o.up){hide(o);if(o.kind==='deer')addMiss()}},o.kind==='boss'?sp.stay*1.2:sp.stay);
+  /* the stay time starts once the head has fully risen */
+  o.timer=setTimeout(()=>{if(o.up){hide(o);if(o.kind==='deer')addMiss()}},RISE+(o.kind==='boss'?sp.stay*1.2:sp.stay));
   return true;
 }
 function spawn(){
@@ -263,58 +270,69 @@ function showCombo(lost){
 }
 function breakCombo(){const had=combo;combo=0;if(had)showCombo(true)}
 function shake(){field.classList.remove('shake');void field.offsetWidth;field.classList.add('shake')}
-function addMiss(){
-  if(!running)return;miss++;lives.forEach((l,i)=>l.classList.toggle('gone',i>=3-miss));
-  beep(140,.25,'square');shake();breakCombo();
-  if(miss>=3)over('miss');
+function setHp(v){
+  hp=Math.max(0,Math.min(100,v));const bar=$('#hpbar');
+  $('#hpfill').style.width=hp+'%';$('#hptext').textContent=`血条 ${Math.round(hp)}%`;bar.setAttribute('aria-valuenow',Math.round(hp));bar.classList.toggle('low',hp<30);
+}
+function hurt(n){
+  if(!running)return;setHp(hp-n);shake();breakCombo();
+  const bar=$('#hpbar');bar.classList.remove('hurt');void bar.offsetWidth;bar.classList.add('hurt');
+  if(hp<=0)over('hp');
+}
+function addMiss(){if(!running)return;beep(140,.25,'square');hurt(HP_MISS)}
+function clock(){
+  if(!running)return;const left=Math.max(0,endAt-performance.now()),t=$('#time');
+  t.textContent=Math.ceil(left/1000);t.classList.toggle('low',left<10000);
+  if(left<=0)over('time');
 }
 const titles=[[0,'被鹿耍的人','鹿都笑你了。'],[10,'实习猎人','摸鱼技术还要练。'],[25,'打鹿熟手','老板以为你在认真打字。'],[45,'麋鹿克星','圣诞老人要报警了。'],[70,'摸鱼宗师','你今天到底有没有上班？']];
-function stopAll(){running=false;clearTimeout(spawnT);clearTimeout(extraT);holes.forEach(hide)}
+function stopAll(){running=false;clearTimeout(spawnT);clearTimeout(extraT);clearInterval(clockT);holes.forEach(hide)}
 function over(why){
   stopAll();
   const t=[...titles].reverse().find(x=>score>=x[0]);
   const prev=bestOf(me.key),nb=score>prev;
   saveScore(score);
   const c=$('#result');c.textContent='';c.hidden=false;$('#intro').hidden=true;
-  const h=document.createElement('p');h.className='disp';
-  const p=document.createElement('p');
-  if(why==='boss'){h.textContent='嘣！被老板抓到摸鱼';p.textContent=`分数全部清零。本来有 ${lostScore} 分的说……`}
-  else{h.textContent=`${nb&&score?'新纪录！':''}${score} 分 · ${t[1]}`;p.textContent=`${t[2]} 最高连击 ${bestCombo}。`}
+  const h=document.createElement('p');h.className='disp';h.textContent=`${nb&&score?'新纪录！':''}${score} 分 · ${t[1]}`;
+  const p=document.createElement('p');p.textContent=`${why==='hp'?'血条归零，提早下班。':'时间到！'}${t[2]} 最高连击 ${bestCombo}。`;
   const r=document.createElement('div');r.className='row';
   const a=document.createElement('button');a.className='go';a.textContent='再来一局';a.onclick=()=>{c.hidden=true;$('#intro').hidden=false;nameHint();pname.focus()};
   const b=document.createElement('button');b.textContent='复制分数到群组';
-  b.onclick=()=>copy(why==='boss'?`【圣诞打鹿】${me.name} 本来打到 ${lostScore} 分，结果手贱碰到老板，嘣！全部清零 😂 你们来试试？`:`【圣诞打鹿】${me.name} 打了 ${score} 分，称号「${t[1]}」，最高连击 ${bestCombo}！上班摸鱼谁比我强？`);
+  b.onclick=()=>copy(`【圣诞打鹿】${me.name} 60 秒打了 ${score} 分，称号「${t[1]}」，最高连击 ${bestCombo}！上班摸鱼谁比我强？`);
   r.append(a,b);c.append(h,p,r);$('#cover').hidden=false;
-  if(why!=='boss')beep(300,.35,'sawtooth');
+  beep(300,.35,'sawtooth');
 }
-let lostScore=0;
-function bossBlast(o,e){
-  lostScore=score;stopAll();score=0;$('#score').textContent=0;breakCombo();bang();shake();
+function blast(e){
+  bang();
   const r=field.getBoundingClientRect(),bl=document.createElement('div');bl.className='blast';
   bl.style.setProperty('--x',((e.clientX-r.left)/r.width*100)+'%');bl.style.setProperty('--y',((e.clientY-r.top)/r.height*100)+'%');
   const b=document.createElement('b');b.textContent='嘣！';bl.append(b);field.append(bl);
-  setTimeout(()=>{bl.remove();over('boss')},1300);
+  setTimeout(()=>bl.remove(),900);
 }
 function start(name){
   me={name,key:keyOf(name)};store.set('deerName',name);$('#who').textContent=name;
-  score=0;hits=0;miss=0;combo=0;bestCombo=0;warned={};running=true;$('#score').textContent=0;lives.forEach(l=>l.classList.remove('gone'));
+  score=0;hits=0;combo=0;bestCombo=0;warned={};running=true;$('#score').textContent=0;setHp(100);
+  endAt=performance.now()+GAME_MS;$('#time').textContent=60;$('#time').classList.remove('low');clockT=setInterval(clock,100);
   showCombo(false);phase();renderBoard();
   $('#cover').hidden=true;$('#result').hidden=true;$('#intro').hidden=false;beep(660);setTimeout(()=>beep(880),100);spawnT=setTimeout(spawn,500);
 }
 $('#nameform').addEventListener('submit',e=>{e.preventDefault();const n=pname.value.trim();if(!n){toast('先输入名字才能上排行榜');pname.focus();return}start(n)});
 const yay=['啪！','中！','+1','痛！','好手速'];
+/* tapping anywhere in a hole counts as hitting what is up in it */
 field.addEventListener('pointerdown',e=>{
-  const d=e.target.closest('.deer');if(!d||!running)return;e.preventDefault();
-  const o=holes[+d.dataset.i];if(!o.up)return;
-  o.up=false;clearTimeout(o.timer);
-  if(o.kind==='boss'){d.classList.add('hit');bossBlast(o,e);return}
-  d.classList.add('hit');
+  const hEl=e.target.closest('.hole');if(!hEl||!running)return;
+  const o=holes[+hEl.dataset.i];if(!o.up)return;e.preventDefault();
+  o.up=false;clearTimeout(o.timer);o.d.classList.add('hit');
   const b=document.createElement('span');b.className='boom';
-  const santa=o.kind==='santa';
-  if(santa){score=Math.max(0,score-3);b.classList.add('bad');b.textContent='打到圣诞老人 -3 扣一命'}
-  else{score++;hits++;combo++;bestCombo=Math.max(bestCombo,combo);beep(600+Math.min(combo,40)*15);b.textContent=pick(yay);showCombo(false);phase()}
-  $('#score').textContent=score;o.h.append(b);setTimeout(()=>b.remove(),500);
-  if(santa)addMiss();
+  if(o.kind==='boss'){b.classList.add('bad');b.textContent=`嘣！-${HP_BOSS}% 血`;o.h.append(b);setTimeout(()=>b.remove(),700);blast(e);hurt(HP_BOSS)}
+  else if(o.kind==='santa'){
+    endAt-=SANTA_MS;beep(110,.3,'square');b.classList.add('bad');b.textContent=`-2 秒 -${HP_SANTA}% 血`;o.h.append(b);setTimeout(()=>b.remove(),600);
+    clock();hurt(HP_SANTA);
+  }else{
+    score++;hits++;combo++;bestCombo=Math.max(bestCombo,combo);setHp(hp+HP_HIT);beep(600+Math.min(combo,40)*15);
+    b.textContent=pick(yay);o.h.append(b);setTimeout(()=>b.remove(),500);showCombo(false);phase();
+  }
+  $('#score').textContent=score;
   setTimeout(()=>hide(o),160);
 });
 
