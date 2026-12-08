@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>圣诞打鹿</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cheeky slack-off-at-work game, loud but tidy
+   IDEA: a snowy field of holes where reindeer with your friends' faces pop up
+   PICTURE: the 3x3 snow field itself, right under a compact countdown
+   COLOUR and TYPE: pine night #0b2e24, snow white, berry red #d7263d, gold #ffc94a; ZCOOL KuaiLe + Noto Sans SC
+   LAYOUT: countdown strip, score bar, game field with combo badge, leaderboard below */
+:root{color-scheme:dark;--bg:#0b2e24;--deep:#06201a;--card:#113a2e;--line:#1f5a47;--ink:#f6f1e7;--mute:#b9cfc5;--red:#d7263d;--gold:#ffc94a;--snow:#eef6f9}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans SC",system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+h1,h2,.disp{font-family:"ZCOOL KuaiLe","Noto Sans SC",sans-serif;font-weight:400}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+main{position:relative;z-index:1;max-width:620px;margin:0 auto;padding:22px max(4vw,14px) 40px}
+h1{font-size:clamp(34px,9vw,50px);line-height:1.05;margin:0}
+.sub{color:var(--mute);margin:4px 0 12px}
+.cd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cd div{background:var(--deep);border:1px solid var(--line);border-radius:14px;padding:8px 4px;text-align:center}
+.cd b{display:block;font:400 clamp(26px,7vw,40px)/1 "ZCOOL KuaiLe",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.cd span{font-size:13px;color:var(--mute)}
+.xmas{grid-column:1/-1;font:400 30px "ZCOOL KuaiLe",sans-serif;color:var(--gold)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:20px 0 10px}
+.stat{color:var(--mute);font-size:15px}.stat b{color:var(--gold);font-size:24px;font-variant-numeric:tabular-nums}
+.who{color:var(--ink);font-weight:700;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom}
+.lives{display:flex;gap:6px;align-items:center}
+.lives i{width:20px;height:20px;border-radius:50%;background:var(--red);box-shadow:0 0 10px rgba(215,38,61,.8)}
+.lives i.gone{background:#33524a;box-shadow:none}
+.field{position:relative;background:linear-gradient(#174a3a,#0f3a2d);border-radius:24px;padding:clamp(40px,9vw,52px) clamp(12px,3vw,20px) clamp(12px,3vw,20px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,3vw,18px);touch-action:manipulation}
+.field.shake{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-7px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
+.combo{position:absolute;left:14px;top:8px;z-index:4;font:400 24px/1 "ZCOOL KuaiLe",sans-serif;color:var(--ice,#9fe3ff);pointer-events:none;opacity:0;transition:opacity .2s}
+.combo.on{opacity:1}
+.combo.hot{color:var(--gold);font-size:30px;text-shadow:0 0 14px rgba(255,201,74,.8)}
+.combo.fire{color:#ff7a45;font-size:34px;text-shadow:0 0 18px rgba(255,90,40,.9)}
+.combo.bump{animation:bump .22s}
+@keyframes bump{40%{transform:scale(1.35) rotate(-4deg)}}
+.combo.lost{color:var(--mute);opacity:.9}
+.phase{position:absolute;right:14px;top:12px;z-index:4;font-size:13px;color:var(--mute);pointer-events:none}
+.hole{position:relative;aspect-ratio:1/1.05;overflow:hidden;border-radius:0 0 50% 50%/0 0 22% 22%}
+.hole::after{content:"";position:absolute;left:4%;right:4%;bottom:2%;height:26%;border-radius:50%;background:radial-gradient(#03130f 55%,#0a2a21 70%);box-shadow:0 -3px 0 var(--snow) inset,0 4px 0 var(--snow);z-index:2;pointer-events:none}
+.hole::before{content:"";position:absolute;left:4%;right:4%;bottom:2%;height:26%;border-radius:50%;background:#03130f;z-index:0}
+.deer{position:absolute;left:10%;right:10%;bottom:22%;height:78%;transform:translateY(105%);transition:transform .14s ease-out;z-index:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.deer.up{transform:translateY(0)}
+.face{position:absolute;inset:0;border-radius:46% 46% 40% 40%;background:#0f3a2d center/cover}
+.deer.is-boss .face{box-shadow:0 0 14px 4px rgba(255,40,40,.85)}
+.santapic,.bosspic{display:inline-block;width:34px;height:40px;border-radius:46% 46% 40% 40%;background:center/cover url("faces/santa.jpg");vertical-align:middle;margin:0 2px}
+.bosspic{background-image:url("faces/boss.jpg");box-shadow:0 0 8px 2px rgba(255,40,40,.85)}
+.deer.hit .face{filter:brightness(1.6) saturate(.3)}
+.deer.hit{transform:translateY(25%) scale(.9,.8);transition:transform .1s}
+.boom{position:absolute;left:50%;top:6%;transform:translateX(-50%);font:400 22px "ZCOOL KuaiLe",sans-serif;color:var(--gold);z-index:3;pointer-events:none;animation:up .5s forwards;white-space:nowrap}
+.boom.bad{color:#ff6b7d}
+@keyframes up{to{transform:translate(-50%,-26px);opacity:0}}
+.blast{position:absolute;inset:0;z-index:6;border-radius:24px;display:grid;place-items:center;pointer-events:none;background:radial-gradient(circle at var(--x,50%) var(--y,50%),#fff 0,#ffe066 12%,#ff7a1a 30%,#b3121f 55%,rgba(40,0,0,.92) 80%);animation:blast .9s ease-out forwards}
+.blast b{font:400 clamp(70px,22vw,130px)/1 "ZCOOL KuaiLe",sans-serif;color:#fff;text-shadow:0 0 20px #ff3b00,0 6px 0 #7d1020;animation:bang .9s ease-out}
+@keyframes blast{0%{opacity:0;transform:scale(.3)}15%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
+@keyframes bang{0%{transform:scale(.2) rotate(-20deg)}30%{transform:scale(1.25) rotate(6deg)}100%{transform:scale(1)}}
+.cover{position:absolute;inset:0;border-radius:24px;background:rgba(0,0,0,.86);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:grid;place-items:center;text-align:center;padding:12px 16px;z-index:7;overflow:auto}
+.cover .rules{color:#e6efe9}
+.cover[hidden]{display:none}
+.cover .disp{font-size:clamp(26px,7vw,38px);line-height:1.15;color:var(--gold);margin:0 0 6px}
+.cover p{margin:0 0 12px}
+.rules{font-size:14px;color:var(--mute);text-align:left;margin:0 auto 12px;padding-left:1.2em;max-width:22em}
+.rules li{margin-bottom:2px}
+input{width:100%;font:16px "Noto Sans SC",sans-serif;padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:var(--deep);color:var(--ink);text-align:center;-webkit-user-select:text;user-select:text}
+input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.namehint{font-size:13px;color:var(--mute);min-height:20px;margin:6px 0 10px}
+button{font:700 16px "Noto Sans SC",sans-serif;min-height:46px;padding:10px 20px;border-radius:999px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-size:18px}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:18px}
+h2{font-size:26px;margin:0}
+.hint{color:var(--mute);font-size:14px;margin:2px 0 12px}
+ol.board{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+ol.board li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--deep);border-radius:12px;padding:8px 14px}
+ol.board li.me{outline:2px solid var(--gold)}
+ol.board .rk{font:400 22px "ZCOOL KuaiLe",sans-serif;color:var(--mute);text-align:center}
+ol.board li:nth-child(1) .rk{color:var(--gold)}ol.board li:nth-child(2) .rk{color:#dfe7ea}ol.board li:nth-child(3) .rk{color:#e0a370}
+ol.board .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ol.board .sc{font:400 22px "ZCOOL KuaiLe",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+ol.board li.empty{display:block;color:var(--mute);text-align:center;padding:12px}
+.copybox{margin-top:12px}.copybox[hidden]{display:none}
+textarea{width:100%;min-height:80px;font:16px "Noto Sans SC",sans-serif;padding:10px;border-radius:12px;border:2px solid var(--line);background:var(--deep);color:var(--ink);-webkit-user-select:text;user-select:text}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--gold);color:#2a1a00;font-weight:700;padding:12px 18px;border-radius:999px;z-index:10;max-width:90vw;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
+#toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){#snow{display:none}.field.shake,.combo.bump,.blast,.blast b{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<main>
+  <h1>圣诞打鹿</h1>
+  <p class="sub" id="cdlabel">上班摸鱼专用。离圣诞节还有</p>
+  <div class="cd" id="cd">
+    <div><b id="d">--</b><span>天</span></div><div><b id="h">--</b><span>时</span></div>
+    <div><b id="m">--</b><span>分</span></div><div><b id="s">--</b><span>秒</span></div>
+  </div>
+
+  <div class="bar">
+    <span class="stat">分数 <b id="score">0</b></span>
+    <span class="lives" aria-label="剩余机会"><span class="stat">Miss</span><i></i><i></i><i></i></span>
+    <span class="stat">玩家 <span class="who" id="who">-</span></span>
+  </div>
+
+  <div class="field" id="field">
+    <div class="combo" id="combo" aria-live="off"></div>
+    <div class="phase" id="phase"></div>
+    <div class="cover" id="cover">
+      <div id="result" hidden></div>
+      <div id="intro">
+        <p class="disp">打鹿，不要放走鹿</p>
+        <ol class="rules">
+          <li>麋鹿冒出来就拍，放走 3 只就输</li>
+          <li>每拍一只都会快一点，连续拍中有连击</li>
+          <li>打中 10 只后「圣诞老人」<span class="santapic" role="img" aria-label="圣诞老人的照片"></span>会出现，打到他扣 3 分，还会扣一条命</li>
+          <li>打中 25 只后老板<span class="bosspic" role="img" aria-label="老板的照片"></span>偶尔会出现，碰到他就爆炸，分数清零、游戏直接结束</li>
+        </ol>
+        <form id="nameform" autocomplete="off">
+          <label for="pname" class="stat">输入名字上排行榜（同名 = 同一个人）</label>
+          <input id="pname" maxlength="16" placeholder="例如：阿明" enterkeyhint="go">
+          <div class="namehint" id="namehint"></div>
+          <button class="go" type="submit">开始摸鱼</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>排行榜</h2>
+    <p class="hint" id="boardnote">正在读取……</p>
+    <ol class="board" id="board"></ol>
+  </section>
+
+  <div class="copybox" id="copybox" hidden><p class="hint">复制不了的话，长按下面的文字自己复制：</p><textarea id="copytext" readonly></textarea></div>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="firebase-config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let tt;
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),2200)}
+async function copy(text){
+  try{await navigator.clipboard.writeText(text);toast('已复制，去群里贴上吧！');$('#copybox').hidden=true}
+  catch(e){$('#copybox').hidden=false;$('#copytext').value=text;$('#copybox').scrollIntoView({behavior:'smooth',block:'center'});$('#copytext').select()}
+}
+let ac;
+function beep(f,d=.08,type='triangle',vol=.18){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function bang(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const n=ac.sampleRate*.9,buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.5);const s=ac.createBufferSource(),g=ac.createGain(),f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=900;g.gain.value=.9;s.buffer=buf;s.connect(f).connect(g).connect(ac.destination);s.start()}catch(e){}}
+
+/* countdown */
+function tick(){
+  const now=new Date(),y=now.getFullYear();
+  if(now.getMonth()===11&&now.getDate()===25){$('#cdlabel').textContent='上班摸鱼专用。';$('#cd').innerHTML='<span class="xmas">今天就是圣诞节，圣诞快乐！</span>';return}
+  let t=new Date(y,11,25);if(now>t)t=new Date(y+1,11,25);
+  let ms=t-now;const d=Math.floor(ms/864e5);ms-=d*864e5;const h=Math.floor(ms/36e5);ms-=h*36e5;const m=Math.floor(ms/6e4);ms-=m*6e4;
+  $('#d').textContent=d;$('#h').textContent=pad(h);$('#m').textContent=pad(m);$('#s').textContent=pad(Math.floor(ms/1e3));
+}
+tick();setInterval(tick,1000);
+
+/* leaderboard: shared db when this viewer can use it, otherwise this phone only */
+const keyOf=n=>{let h=2166136261;for(const c of n.trim().toLowerCase()){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return 'p'+(h>>>0).toString(36)};
+let local={};try{local=JSON.parse(store.get('deerBoard')||'{}')}catch(e){local={}}
+let remote=null,remoteRows=null,db=null,me={name:'',key:''};
+function bestOf(key){const r=(remoteRows||[]).find(x=>x.key===key);return Math.max(local[key]?.best||0,r?.best||0)}
+function renderBoard(){
+  const rows=(remoteRows||Object.entries(local).map(([key,v])=>({key,name:v.name,best:v.best}))).slice().sort((a,b)=>b.best-a.best).slice(0,10);
+  $('#boardnote').textContent=remoteRows?'全群共用：不管用哪部手机，分数都会进这个榜。':'这部手机的排行榜：在这里玩过的名字都会记录下来。';
+  const ol=$('#board');ol.textContent='';
+  if(!rows.length){const li=document.createElement('li');li.className='empty';li.textContent='还没有人玩过，你来当第一名。';ol.append(li);return}
+  rows.forEach((r,i)=>{const li=document.createElement('li');if(r.key===me.key)li.className='me';
+    const a=document.createElement('span');a.className='rk';a.textContent=i+1;
+    const b=document.createElement('span');b.className='nm';b.textContent=String(r.name||'?');
+    const c=document.createElement('span');c.className='sc';c.textContent=(+r.best||0)+' 分';
+    li.append(a,b,c);ol.append(li)});
+}
+renderBoard();
+/* shared leaderboard in Firebase Firestore; config lives in firebase-config.js */
+const FB='https://www.gstatic.com/firebasejs/10.12.5/';
+async function connect(){
+  const cfg=window.FIREBASE_CONFIG;if(!cfg||!cfg.projectId)return;
+  try{
+    const [{initializeApp},fs]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-firestore.js')]);
+    const fdb=fs.getFirestore(initializeApp(cfg));db={fs,fdb};
+    fs.onSnapshot(fs.query(fs.collection(fdb,'scores'),fs.orderBy('best','desc'),fs.limit(10)),
+      snap=>{remoteRows=snap.docs.map(d=>{const v=d.data();return{key:d.id,name:v.name,best:+v.best||0}});renderBoard();nameHint()},
+      err=>{console.warn(err);remoteRows=null;db=null;renderBoard()});
+  }catch(e){console.warn(e);db=null}
+}
+connect();
+async function saveScore(score){
+  const k=me.key,old=local[k]||{best:0,plays:0};
+  local[k]={name:me.name,best:Math.max(old.best,score),plays:(old.plays||0)+1};store.set('deerBoard',JSON.stringify(local));
+  if(db){try{
+    const {fs,fdb}=db,ref=fs.doc(fdb,'scores',k),snap=await fs.getDoc(ref),v=snap.exists()?snap.data():{};
+    await fs.setDoc(ref,{name:me.name,best:Math.max(+v.best||0,score),plays:(+v.plays||0)+1,at:Date.now()});
+  }catch(e){console.warn(e);toast('分数没能上传到全群排行榜，只记在这部手机')}}
+  renderBoard();
+}
+
+/* name screen */
+const pname=$('#pname');pname.value=store.get('deerName')||'';
+function nameHint(){const n=pname.value.trim(),k=n&&keyOf(n),b=n?bestOf(k):0,known=n&&(local[k]||(remoteRows||[]).some(x=>x.key===k));$('#namehint').textContent=known?`欢迎回来！${n} 的最高分是 ${b}，会继续用这个名字记录。`:n?'新玩家，打完会加进排行榜。':''}
+pname.addEventListener('input',nameHint);nameHint();
+
+/* field */
+const FACES=[1,2,3,4,5,6,7].map(i=>`faces/${i}.jpg`);
+[...FACES,'faces/santa.jpg','faces/boss.jpg'].forEach(s=>{const i=new Image();i.src=s});
+const field=$('#field'),N=9,holes=[];
+for(let i=0;i<N;i++){
+  const h=document.createElement('div');h.className='hole';
+  const d=document.createElement('div');d.className='deer';d.dataset.i=i;d.setAttribute('role','button');d.setAttribute('aria-label','麋鹿');
+  d.innerHTML='<div class="face"></div>';
+  h.append(d);field.append(h);holes.push({h,d,up:false,kind:'deer',timer:0});
+}
+
+/* game */
+const SANTA_FROM=10,DOUBLE_FROM=15,BOSS_FROM=25;
+let score=0,hits=0,miss=0,combo=0,bestCombo=0,running=false,spawnT=0,extraT=0,warned={};
+const lives=[...document.querySelectorAll('.lives i')];
+/* every reindeer hit speeds the game up a little */
+const speed=()=>({stay:Math.max(380,1150-hits*20),gap:Math.max(300,900-hits*16),max:hits<DOUBLE_FROM?1:hits<35?2:3,
+  santa:hits<SANTA_FROM?0:Math.min(.32,.18+(hits-SANTA_FROM)*.005),boss:hits<BOSS_FROM?0:.035});
+function warnOnce(k,t){if(!warned[k]){warned[k]=1;toast(t)}}
+function phase(){$('#phase').textContent=hits>=BOSS_FROM?'最终章：小心老板':hits>=DOUBLE_FROM?'第三关：双鹿':hits>=SANTA_FROM?'第二关：圣诞老人':'第一关'}
+function hide(o){o.up=false;o.d.classList.remove('up','hit');clearTimeout(o.timer)}
+function popOne(){
+  if(!running)return false;
+  const sp=speed(),free=holes.filter(o=>!o.up);
+  if(holes.length-free.length>=sp.max||!free.length)return false;
+  const o=pick(free),r=Math.random(),bossUp=holes.some(x=>x.up&&x.kind==='boss');
+  o.kind=(!bossUp&&r<sp.boss)?'boss':(r<sp.boss+sp.santa)?'santa':'deer';
+  if(o.kind==='boss')warnOnce('boss','老板出现了！千万别碰他');
+  o.d.classList.toggle('is-santa',o.kind==='santa');o.d.classList.toggle('is-boss',o.kind==='boss');
+  o.d.setAttribute('aria-label',o.kind==='deer'?'麋鹿':o.kind==='santa'?'圣诞老人，别打':'老板，千万别碰');
+  o.d.querySelector('.face').style.backgroundImage=`url("${o.kind==='santa'?'faces/santa.jpg':o.kind==='boss'?'faces/boss.jpg':pick(FACES)}")`;
+  o.up=true;o.d.classList.remove('hit');o.d.classList.add('up');
+  o.timer=setTimeout(()=>{if(o.up){hide(o);if(o.kind==='deer')addMiss()}},o.kind==='boss'?sp.stay*1.2:sp.stay);
+  return true;
+}
+function spawn(){
+  if(!running)return;
+  const sp=speed();
+  if(popOne()&&hits>=DOUBLE_FROM&&Math.random()<.6){warnOnce('double','开始一只接一只冒出来了！');extraT=setTimeout(popOne,220+Math.random()*260)}
+  spawnT=setTimeout(spawn,sp.gap*(.7+Math.random()*.6));
+}
+function showCombo(lost){
+  const c=$('#combo');c.classList.remove('bump','hot','fire','lost');
+  if(lost){if(combo>=3){c.textContent=`连击断了 x${combo}`;c.classList.add('on','lost');setTimeout(()=>{if(!combo)c.classList.remove('on')},900)}else c.classList.remove('on');return}
+  if(combo<2){c.classList.remove('on');return}
+  c.textContent=`${combo} 连击！`;c.classList.add('on');if(combo>=20)c.classList.add('fire');else if(combo>=10)c.classList.add('hot');
+  void c.offsetWidth;c.classList.add('bump');
+}
+function breakCombo(){const had=combo;combo=0;if(had)showCombo(true)}
+function shake(){field.classList.remove('shake');void field.offsetWidth;field.classList.add('shake')}
+function addMiss(){
+  if(!running)return;miss++;lives.forEach((l,i)=>l.classList.toggle('gone',i>=3-miss));
+  beep(140,.25,'square');shake();breakCombo();
+  if(miss>=3)over('miss');
+}
+const titles=[[0,'被鹿耍的人','鹿都笑你了。'],[10,'实习猎人','摸鱼技术还要练。'],[25,'打鹿熟手','老板以为你在认真打字。'],[45,'麋鹿克星','圣诞老人要报警了。'],[70,'摸鱼宗师','你今天到底有没有上班？']];
+function stopAll(){running=false;clearTimeout(spawnT);clearTimeout(extraT);holes.forEach(hide)}
+function over(why){
+  stopAll();
+  const t=[...titles].reverse().find(x=>score>=x[0]);
+  const prev=bestOf(me.key),nb=score>prev;
+  saveScore(score);
+  const c=$('#result');c.textContent='';c.hidden=false;$('#intro').hidden=true;
+  const h=document.createElement('p');h.className='disp';
+  const p=document.createElement('p');
+  if(why==='boss'){h.textContent='嘣！被老板抓到摸鱼';p.textContent=`分数全部清零。本来有 ${lostScore} 分的说……`}
+  else{h.textContent=`${nb&&score?'新纪录！':''}${score} 分 · ${t[1]}`;p.textContent=`${t[2]} 最高连击 ${bestCombo}。`}
+  const r=document.createElement('div');r.className='row';
+  const a=document.createElement('button');a.className='go';a.textContent='再来一局';a.onclick=()=>{c.hidden=true;$('#intro').hidden=false;nameHint();pname.focus()};
+  const b=document.createElement('button');b.textContent='复制分数到群组';
+  b.onclick=()=>copy(why==='boss'?`【圣诞打鹿】${me.name} 本来打到 ${lostScore} 分，结果手贱碰到老板，嘣！全部清零 😂 你们来试试？`:`【圣诞打鹿】${me.name} 打了 ${score} 分，称号「${t[1]}」，最高连击 ${bestCombo}！上班摸鱼谁比我强？`);
+  r.append(a,b);c.append(h,p,r);$('#cover').hidden=false;
+  if(why!=='boss')beep(300,.35,'sawtooth');
+}
+let lostScore=0;
+function bossBlast(o,e){
+  lostScore=score;stopAll();score=0;$('#score').textContent=0;breakCombo();bang();shake();
+  const r=field.getBoundingClientRect(),bl=document.createElement('div');bl.className='blast';
+  bl.style.setProperty('--x',((e.clientX-r.left)/r.width*100)+'%');bl.style.setProperty('--y',((e.clientY-r.top)/r.height*100)+'%');
+  const b=document.createElement('b');b.textContent='嘣！';bl.append(b);field.append(bl);
+  setTimeout(()=>{bl.remove();over('boss')},1300);
+}
+function start(name){
+  me={name,key:keyOf(name)};store.set('deerName',name);$('#who').textContent=name;
+  score=0;hits=0;miss=0;combo=0;bestCombo=0;warned={};running=true;$('#score').textContent=0;lives.forEach(l=>l.classList.remove('gone'));
+  showCombo(false);phase();renderBoard();
+  $('#cover').hidden=true;$('#result').hidden=true;$('#intro').hidden=false;beep(660);setTimeout(()=>beep(880),100);spawnT=setTimeout(spawn,500);
+}
+$('#nameform').addEventListener('submit',e=>{e.preventDefault();const n=pname.value.trim();if(!n){toast('先输入名字才能上排行榜');pname.focus();return}start(n)});
+const yay=['啪！','中！','+1','痛！','好手速'];
+field.addEventListener('pointerdown',e=>{
+  const d=e.target.closest('.deer');if(!d||!running)return;e.preventDefault();
+  const o=holes[+d.dataset.i];if(!o.up)return;
+  o.up=false;clearTimeout(o.timer);
+  if(o.kind==='boss'){d.classList.add('hit');bossBlast(o,e);return}
+  d.classList.add('hit');
+  const b=document.createElement('span');b.className='boom';
+  const santa=o.kind==='santa';
+  if(santa){score=Math.max(0,score-3);b.classList.add('bad');b.textContent='打到圣诞老人 -3 扣一命'}
+  else{score++;hits++;combo++;bestCombo=Math.max(bestCombo,combo);beep(600+Math.min(combo,40)*15);b.textContent=pick(yay);showCombo(false);phase()}
+  $('#score').textContent=score;o.h.append(b);setTimeout(()=>b.remove(),500);
+  if(santa)addMiss();
+  setTimeout(()=>hide(o),160);
+});
+
+/* snow */
+const cv=$('#snow'),cx=cv.getContext('2d');let fl=[];
+function size(){cv.width=innerWidth;cv.height=innerHeight;fl=Array.from({length:Math.min(80,Math.floor(innerWidth/9))},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,r:1+Math.random()*2.5,v:.4+Math.random()}))}
+const snowRO=new ResizeObserver(size);snowRO.observe(document.body);
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches){(function fall(){cx.clearRect(0,0,cv.width,cv.height);cx.fillStyle='rgba(255,255,255,.7)';for(const f of fl){f.y+=f.v;f.x+=Math.sin(f.y/40)*.4;if(f.y>cv.height){f.y=-5;f.x=Math.random()*cv.width}cx.beginPath();cx.arc(f.x,f.y,f.r,0,7);cx.fill()}requestAnimationFrame(fall)})()}
+}
+</script>
+</body>
+</html>
