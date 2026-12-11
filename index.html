@@ -122,7 +122,8 @@ textarea{width:100%;min-height:80px;font:16px "Noto Sans SC",sans-serif;padding:
         <ol class="rules">
           <li>每局 60 秒，比谁分数高</li>
           <li>放走一只扣 10% 血，打中一只回 2% 血，血条归零就提早结束</li>
-          <li>每拍一只都会快一点，连续拍中有连击</li>
+          <li>一开始就会越来越快，到中段速度就定住，之后冒出来的鹿会变多</li>
+          <li>连击加分：连续打中 5 只起每只 +2，10 只起 +3，15 只起 +4</li>
           <li>打中 10 只后「圣诞老人」<span class="santapic" role="img" aria-label="圣诞老人的照片"></span>会出现，打到他扣 2 秒、扣 15% 血</li>
           <li>打中 25 只后老板<span class="bosspic" role="img" aria-label="老板的照片"></span>偶尔会出现，碰到他会爆炸，扣 50% 血</li>
         </ol>
@@ -238,10 +239,15 @@ for(let i=0;i<N;i++){
 /* game: 60-second round with a health bar */
 const SANTA_FROM=10,DOUBLE_FROM=15,BOSS_FROM=25;
 const GAME_MS=60000,HP_MISS=10,HP_SANTA=15,HP_BOSS=50,HP_HIT=2,SANTA_MS=2000,RISE=140;
-let score=0,hits=0,combo=0,bestCombo=0,hp=100,endAt=0,running=false,spawnT=0,extraT=0,clockT=0,warned={};
-/* every reindeer hit speeds the game up a little, easing toward a floor instead of dropping off a cliff */
-const speed=()=>{const k=Math.pow(.97,hits);return{stay:Math.round(450+700*k),gap:Math.round(320+580*k),max:hits<DOUBLE_FROM?1:hits<35?2:3,
+let score=0,hits=0,combo=0,bestCombo=0,hp=100,endAt=0,running=false,spawnT=0,extraT=0,extraT2=0,clockT=0,warned={};
+/* speed ramps up over the first 20 hits, then stays flat; after that only the number of heads grows */
+const SPEED_HITS=20,TRIPLE_FROM=40;
+const speed=()=>{const t=Math.min(hits,SPEED_HITS)/SPEED_HITS;return{stay:Math.round(850-250*t),gap:Math.round(650-200*t),
+  max:hits<DOUBLE_FROM?1:hits<TRIPLE_FROM?2:3,
+  double:hits<DOUBLE_FROM?0:Math.min(.85,.45+(hits-DOUBLE_FROM)*.016),triple:hits<TRIPLE_FROM?0:Math.min(.4,.15+(hits-TRIPLE_FROM)*.01),
   santa:hits<SANTA_FROM?0:Math.min(.3,.18+(hits-SANTA_FROM)*.004),boss:hits<BOSS_FROM?0:.035}};
+/* combo bonus: each hit is worth 1, +1 more for every 5 in the combo, up to 4 */
+const hitPts=c=>1+Math.min(3,Math.floor(c/5));
 function warnOnce(k,t){if(!warned[k]){warned[k]=1;toast(t)}}
 function phase(){$('#phase').textContent=hits>=BOSS_FROM?'最终章：小心老板':hits>=DOUBLE_FROM?'第三关：双鹿':hits>=SANTA_FROM?'第二关：圣诞老人':'第一关'}
 function hide(o){o.up=false;o.d.classList.remove('up','hit');clearTimeout(o.timer)}
@@ -264,14 +270,17 @@ function popOne(){
 function spawn(){
   if(!running)return;
   const sp=speed();
-  if(popOne()&&hits>=DOUBLE_FROM&&Math.random()<.6){warnOnce('double','开始一只接一只冒出来了！');extraT=setTimeout(popOne,220+Math.random()*260)}
+  if(popOne()&&Math.random()<sp.double){
+    warnOnce('double','开始一只接一只冒出来了！');extraT=setTimeout(popOne,220+Math.random()*260);
+    if(Math.random()<sp.triple)extraT2=setTimeout(popOne,520+Math.random()*300);
+  }
   spawnT=setTimeout(spawn,sp.gap*(.7+Math.random()*.6));
 }
 function showCombo(lost){
   const c=$('#combo');c.classList.remove('bump','hot','fire','lost');
   if(lost){if(combo>=3){c.textContent=`连击断了 x${combo}`;c.classList.add('on','lost');setTimeout(()=>{if(!combo)c.classList.remove('on')},900)}else c.classList.remove('on');return}
   if(combo<2){c.classList.remove('on');return}
-  c.textContent=`${combo} 连击！`;c.classList.add('on');if(combo>=20)c.classList.add('fire');else if(combo>=10)c.classList.add('hot');
+  const n=hitPts(combo);c.textContent=`${combo} 连击！${n>1?` 每只 +${n}`:''}`;c.classList.add('on');if(combo>=20)c.classList.add('fire');else if(combo>=10)c.classList.add('hot');
   void c.offsetWidth;c.classList.add('bump');
 }
 function breakCombo(){const had=combo;combo=0;if(had)showCombo(true)}
@@ -291,8 +300,8 @@ function clock(){
   t.textContent=Math.ceil(left/1000);t.classList.toggle('low',left<10000);
   if(left<=0)over('time');
 }
-const titles=[[0,'被鹿耍的人','鹿都笑你了。'],[10,'实习猎人','摸鱼技术还要练。'],[25,'打鹿熟手','老板以为你在认真打字。'],[45,'麋鹿克星','圣诞老人要报警了。'],[70,'摸鱼宗师','你今天到底有没有上班？']];
-function stopAll(){running=false;clearTimeout(spawnT);clearTimeout(extraT);clearInterval(clockT);holes.forEach(hide)}
+const titles=[[0,'被鹿耍的人','鹿都笑你了。'],[15,'实习猎人','摸鱼技术还要练。'],[50,'打鹿熟手','老板以为你在认真打字。'],[120,'麋鹿克星','圣诞老人要报警了。'],[220,'摸鱼宗师','你今天到底有没有上班？']];
+function stopAll(){running=false;clearTimeout(spawnT);clearTimeout(extraT);clearTimeout(extraT2);clearInterval(clockT);holes.forEach(hide)}
 function over(why){
   stopAll();
   const t=[...titles].reverse().find(x=>score>=x[0]);
@@ -345,8 +354,8 @@ field.addEventListener('pointerdown',e=>{
     endAt-=SANTA_MS;beep(110,.3,'square');b.classList.add('bad');b.textContent=`-2 秒 -${HP_SANTA}% 血`;o.h.append(b);setTimeout(()=>b.remove(),600);
     clock();hurt(HP_SANTA);
   }else{
-    score++;hits++;combo++;bestCombo=Math.max(bestCombo,combo);setHp(hp+HP_HIT);beep(600+Math.min(combo,40)*15);
-    b.textContent=pick(yay);o.h.append(b);setTimeout(()=>b.remove(),500);showCombo(false);phase();
+    hits++;combo++;const pts=hitPts(combo);score+=pts;bestCombo=Math.max(bestCombo,combo);setHp(hp+HP_HIT);beep(600+Math.min(combo,40)*15);
+    b.textContent=pts>1?`+${pts}`:pick(yay);o.h.append(b);setTimeout(()=>b.remove(),500);showCombo(false);phase();
   }
   $('#score').textContent=score;
   setTimeout(()=>hide(o),160);
